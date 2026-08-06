@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# QuantDesk launcher — tu tao venv lan dau, sau do chi chay.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENV="$ROOT/.venv"
+
+if [ ! -x "$VENV/bin/python" ]; then
+  echo "Lan dau chay: dang tao moi truong..."
+  python3 -m venv --system-site-packages "$VENV"
+  "$VENV/bin/pip" install -q -r "$ROOT/requirements.txt"
+fi
+
+cd "$ROOT"
+exec "$VENV/bin/python" -m qd.cli "$@"
