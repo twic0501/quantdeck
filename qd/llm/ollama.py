@@ -54,6 +54,18 @@ def models() -> list[str]:
         return []
 
 
+def embed(texts: list[str], model: str = "nomic-embed-text") -> list[list[float]]:
+    """Local embeddings used for deduplication; never participates in scoring."""
+    cfg = get_config().llm
+    try:
+        r = requests.post(f"{cfg.host}/api/embed",
+                          json={"model": model, "input": texts}, timeout=min(cfg.timeout, 30))
+        r.raise_for_status()
+        return [[float(x) for x in row] for row in r.json().get("embeddings", [])]
+    except (requests.RequestException, TypeError, ValueError) as exc:
+        raise LLMUnavailable(f"Khong tao duoc embedding local: {exc}") from exc
+
+
 def chat(prompt: str, system: str = "", model: str | None = None,
          num_predict: int = 1200) -> str:
     cfg = get_config().llm

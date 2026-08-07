@@ -1,0 +1,45 @@
+import { useEffect, useMemo, useState } from 'react'
+
+type Noise = {market:number;data:number;news:number;disagreement:number;overall:number;label:string;evidence:string[];confidence:number}
+type Snapshot = {symbol:string;bid:number|null;ask:number|null;spread:number|null;feed_status:string;tick_count:number;noise:Noise|null;bars:Record<string,any>}
+type NewsEvent = {id:string;title:string;sources:string[];corroborations:number;contradictions:number;first_ingested_at:string;impact:{direction:string;score:number;confidence:number;channel:string;reasons:string[]}}
+
+const tabs = ['Command Center','News Intelligence','Noise Radar','Strategy Arena','Paper Portfolio','Journal','Latency Monitor']
+const viLabel:Record<string,string> = {clean:'SẠCH',noisy:'NHIỄU',dangerous:'NGUY HIỂM',missing_data:'THIẾU DỮ LIỆU',positive:'TÍCH CỰC',negative:'TIÊU CỰC',mixed:'HỖN HỢP',unconfirmed:'CHƯA XÁC NHẬN'}
+const token = () => localStorage.getItem('qd_token') || ''
+async function api(path:string, init?:RequestInit){const headers:any={...(init?.headers||{})};if(token())headers['X-QuantDesk-Token']=token();const r=await fetch(path,{...init,headers});if(!r.ok)throw new Error(await r.text());return r.json()}
+const fmt=(n:number|null,d=2)=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
+
+function Meter({name,value}:{name:string,value:number}){return <div className="meter"><span>{name}</span><div><i style={{width:`${Math.min(100,value)}%`}} className={value>=65?'danger':value>=30?'warn':'good'}/></div><b>{value.toFixed(0)}</b></div>}
+
+export default function App(){
+  const [tab,setTab]=useState(tabs[0]); const [snap,setSnap]=useState<Snapshot|null>(null)
+  const [news,setNews]=useState<NewsEvent[]>([]); const [strategies,setStrategies]=useState<any[]>([])
+  const [audit,setAudit]=useState<any[]>([]); const [latency,setLatency]=useState<any>({}); const [paper,setPaper]=useState<any>({})
+  const [busy,setBusy]=useState(''); const [error,setError]=useState('')
+  const [ready,setReady]=useState(false); const [pairing,setPairing]=useState(false); const [pairCode,setPairCode]=useState('')
+  const refresh=()=>Promise.all([
+    api('/api/v1/news').then(x=>setNews(x.events||[])), api('/api/v1/strategies').then(setStrategies),
+    api('/api/v1/audit?limit=80').then(setAudit), api('/api/v1/latency').then(setLatency), api('/api/v1/paper').then(setPaper)
+  ]).catch(e=>setError(String(e)))
+  useEffect(()=>{const headers:any={};if(token())headers['X-QuantDesk-Token']=token();fetch('/api/v1/health',{headers}).then(r=>r.json()).then(x=>{if(x.pairing_required&&!x.paired){localStorage.removeItem('qd_token');setPairing(true)}else setReady(true)}).catch(e=>setError(String(e)))},[])
+  useEffect(()=>{if(!ready)return;refresh(); const scheme=location.protocol==='https:'?'wss':'ws';const ws=new WebSocket(`${scheme}://${location.host}/ws/live?token=${encodeURIComponent(token())}`);ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='snapshot')setSnap(m.data)};ws.onerror=()=>setError('WebSocket chưa kết nối — kiểm tra MT5/Studio');return()=>ws.close()},[ready])
+  const doPair=async()=>{setError('');try{const x=await api('/api/v1/auth/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:pairCode})});localStorage.setItem('qd_token',x.token);setPairing(false);setReady(true)}catch(e){setError(String(e))}}
+  const runArena=async()=>{setBusy('AI đang chạy sáu vai và backtest…');setError('');try{await api('/api/v1/arena/run',{method:'POST'});await refresh()}catch(e){setError(String(e))}finally{setBusy('')}}
+  const noise=snap?.noise
+  if(pairing)return <div className="pair"><div className="brand"><small>SECURE LAN PAIRING</small><strong>QUANT<span>DESK</span></strong></div><h2>Ghép đôi thiết bị</h2><p>Nhập mã 6 số đang hiện trên terminal chạy Studio.</p><input value={pairCode} onChange={e=>setPairCode(e.target.value)} maxLength={6} inputMode="numeric"/><button className="primary" onClick={doPair}>Kết nối</button>{error&&<div className="error">{error}</div>}</div>
+  return <div className="shell">
+    <aside><div className="brand"><small>LOCAL INTELLIGENCE</small><strong>QUANT<span>DESK</span></strong><em>AI STUDIO · XAUUSD</em></div><nav>{tabs.map(x=><button className={tab===x?'active':''} onClick={()=>setTab(x)} key={x}>{x}</button>)}</nav><div className="status"><i className={snap?.feed_status==='live'?'online':''}/>{snap?.feed_status||'waiting'} · {snap?.tick_count||0} ticks</div></aside>
+    <main><header><div><small>MARKET FEED</small><h1>XAU / USD <span>{snap?.feed_status==='live'?'LIVE':'WAITING'}</span></h1></div><div className="quote"><label>BID<b>{fmt(snap?.bid??null)}</b></label><label>ASK<b>{fmt(snap?.ask??null)}</b></label><label>SPREAD<b>{fmt(snap?.spread??null,3)}</b></label></div></header>
+    {error&&<div className="error">{error}</div>}{busy&&<div className="busy">{busy}</div>}
+    {tab==='Command Center'&&<section><div className="hero"><div><small>MARKET NOISE STATE</small><h2 className={noise?.label||''}>{noise?viLabel[noise.label]:'ĐANG CHỜ TICK'}</h2><p>{noise?.evidence?.[0]||'Khởi động MT5 Bridge để nhận dữ liệu tick.'}</p></div><div className="score">{noise?.overall?.toFixed(0)||'—'}<small>/100</small></div></div><div className="grid three"><Card title="News pulse" value={`${news.length} sự kiện`} sub={news[0]?.title||'Chưa có tin mới'}/><Card title="AI strategies" value={`${strategies.length} ứng viên`} sub={strategies[0]?.status||'Arena sẵn sàng'}/><Card title="Paper risk" value={`${paper.open||0} vị thế mở`} sub={`${paper.total_r||0}R tổng`}/></div><div className="panel"><h3>Noise components</h3>{noise&&<><Meter name="Giá & spread" value={noise.market}/><Meter name="Dữ liệu" value={noise.data}/><Meter name="Tin tức" value={noise.news}/><Meter name="AI bất đồng" value={noise.disagreement}/></>}</div></section>}
+    {tab==='News Intelligence'&&<section><Title title="News Intelligence" sub="Sự kiện đã khử trùng, xác nhận chéo và quy chiếu tác động lên vàng"/><div className="timeline">{news.map(e=><article key={e.id}><time>{new Date(e.first_ingested_at).toLocaleTimeString('vi-VN')}</time><div><span className={`pill ${e.impact.direction}`}>{viLabel[e.impact.direction]}</span><span className="channel">{e.impact.channel}</span><h3>{e.title}</h3><p>{e.sources.join(' · ')} · {e.corroborations} xác nhận · confidence {(e.impact.confidence*100).toFixed(0)}%</p><b>{e.impact.score>0?'+':''}{e.impact.score.toFixed(0)}</b></div></article>)}</div></section>}
+    {tab==='Noise Radar'&&<section><Title title="Noise Radar" sub="Một thành phần nguy hiểm đủ để chặn paper entry"/><div className="panel">{noise?<><Meter name="Market microstructure" value={noise.market}/><Meter name="Data integrity" value={noise.data}/><Meter name="News conflict" value={noise.news}/><Meter name="Model disagreement" value={noise.disagreement}/><ul>{noise.evidence.map((x,i)=><li key={i}>{x}</li>)}</ul></>:<p>Chưa có tick.</p>}</div></section>}
+    {tab==='Strategy Arena'&&<section><Title title="Strategy Arena" sub="Scout → Strategist → Builder → Skeptic → Quant → Risk"/><button className="primary" disabled={!!busy} onClick={runArena}>Mở một vòng đấu AI</button><div className="cards">{strategies.map(s=><div className="strategy" key={s.id}><span className={`pill ${s.status}`}>{s.status}</span><h3>{s.name}</h3><p>{s.direction} · {s.timeframe} · {s.entry?.length} điều kiện</p><code>{s.id?.slice(0,8)}</code></div>)}</div></section>}
+    {tab==='Paper Portfolio'&&<section><Title title="Paper Portfolio" sub="Chỉ mô phỏng bid/ask thật — không tồn tại broker order API"/><div className="grid three"><Card title="Pending" value={String(paper.pending||0)} sub="chờ kích hoạt"/><Card title="Open" value={String(paper.open||0)} sub="đang mô phỏng"/><Card title="Total R" value={`${paper.total_r||0}R`} sub="lệnh đã đóng"/></div></section>}
+    {tab==='Journal'&&<section><Title title="Immutable Audit Journal" sub="Mọi prompt, candidate, veto, fill và lỗi đều có correlation ID"/><table><thead><tr><th>Thời gian</th><th>Sự kiện</th><th>Actor</th><th>Correlation</th></tr></thead><tbody>{audit.map(x=><tr key={x.id}><td>{new Date(x.at).toLocaleString('vi-VN')}</td><td>{x.kind}</td><td>{x.actor}</td><td><code>{x.correlation_id.slice(0,12)}</code></td></tr>)}</tbody></table></section>}
+    {tab==='Latency Monitor'&&<section><Title title="Latency Monitor" sub="Độ trễ nội bộ được tách khỏi độ trễ broker"/><div className="grid three"><Card title="Engine p50" value={`${latency.p50_ms||0} ms`} sub={`${latency.samples||0} mẫu`}/><Card title="Engine p99" value={`${latency.p99_ms||0} ms`} sub="mục tiêu ≤10 ms"/><Card title="Dropped" value={String(latency.writer_drops||0)} sub={`${latency.sequence_gaps||0} sequence gaps`}/></div></section>}
+    </main></div>
+}
+function Card({title,value,sub}:{title:string,value:string,sub:string}){return <div className="card"><small>{title}</small><strong>{value}</strong><p>{sub}</p></div>}
+function Title({title,sub}:{title:string,sub:string}){return <div className="title"><small>QUANTDESK MODULE</small><h2>{title}</h2><p>{sub}</p></div>}

@@ -64,6 +64,12 @@ chạy bình thường, chỉ thiếu phần đó.
 | `./quantdesk journal list\|open\|close\|stats\|show\|tags` | Nhật ký giao dịch |
 | `./quantdesk methods` | Liệt kê 18 phương pháp và dữ liệu từng cái cần |
 | `./quantdesk doctor` | Kiểm tra sức khoẻ mọi nguồn dữ liệu |
+| `./quantdesk serve [--lan]` | Chạy AI Studio, WebSocket và MT5 tick bridge |
+| `./quantdesk setup mt5` | Hướng dẫn/kiểm tra kết nối MT5 demo |
+| `./quantdesk news watch` | Theo dõi News Intelligence tự làm mới |
+| `./quantdesk arena run` | Mở vòng nghiên cứu sáu vai AI an toàn |
+| `./quantdesk paper status` | Trạng thái danh mục mô phỏng |
+| `./quantdesk replay ticks.ndjson` | Phát lại tick tất định để kiểm thử |
 
 Cờ hữu ích cho `verify`: `-s SYMBOL` · `-r 0.5` (% vốn) · `--brief` (ẩn bằng
 chứng chi tiết) · `--no-llm` · `--log` (ghi nhật ký).
@@ -170,15 +176,29 @@ qd/
   llm/        ollama.py · devil.py (luật sư của quỷ)
   verdict/    scorecard.py (động cơ chấm) · report.py
   journal/    db.py (SQLite + hiệu chuẩn)
+  realtime/   MT5 TCP ingest · ring buffer · online bars · Parquet writer
+  arena/      Strategy DSL · conservative backtest · six-role orchestrator
+  paper/      mô phỏng bid/ask thật, không có API gửi lệnh live
+  studio/     hợp đồng dữ liệu · audit store · FastAPI/WebSocket
+web/          React/TypeScript/Vite dashboard
+mt5/          QuantDeskBridge.mq5
 docs/KIENTRUC.md    kiến trúc đầy đủ + bản đồ 12 trang giao diện
 ```
 
-## Còn lại (chưa làm)
+## AI Studio local
 
-Giao diện web 12 trang đã đặc tả trong `docs/KIENTRUC.md` nhưng **chưa dựng** —
-hiện mới có bản terminal. Các phần dữ liệu chưa nối: COT (vị thế CFTC), dòng vốn
-ETF vàng, order book cho vàng (không có nguồn miễn phí), backtest walk-forward
-và phân bổ vốn đa chiến lược của bàn Portfolio.
+```bash
+./quantdesk serve             # http://127.0.0.1:8765
+./quantdesk serve --lan       # hiện pairing code, dùng được từ điện thoại cùng LAN
+```
+
+Studio có Command Center, News Intelligence, Noise Radar, Strategy Arena,
+Paper Portfolio, audit journal và latency monitor. AI chỉ sinh DSL đã giới hạn;
+Risk Judge và cổng backtest là mã tất định. Không module nào có API gửi lệnh
+thật. Xem [hướng dẫn MT5](docs/MT5_SETUP.md) để nhận tick XAUUSD từ demo account.
+
+Các phần dữ liệu vẫn chưa nối: COT (vị thế CFTC), dòng vốn ETF vàng và order
+book cho vàng (không có nguồn miễn phí).
 
 Cấu hình toàn bộ nằm ở `config.yaml` — trọng số từng bàn, ngưỡng verdict, hạn
 mức rủi ro, model Ollama.

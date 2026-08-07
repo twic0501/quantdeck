@@ -79,7 +79,12 @@ def rsi(s: pd.Series, n: int = 14) -> pd.Series:
     up = d.clip(lower=0).ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
     dn = (-d.clip(upper=0)).ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
     rs = up / dn.replace(0, np.nan)
-    return (100 - 100 / (1 + rs)).fillna(50.0)
+    out = 100 - 100 / (1 + rs)
+    # Wilder RSI is 100 when there are gains and no losses; filling every
+    # divide-by-zero with 50 incorrectly made strong monotonic trends neutral.
+    out = out.mask((dn == 0) & (up > 0), 100.0)
+    out = out.mask((up == 0) & (dn > 0), 0.0)
+    return out.fillna(50.0)
 
 
 def macd(s: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9):

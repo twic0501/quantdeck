@@ -146,36 +146,135 @@ def cmd_news(a) -> int:
     from qd.news.calendar import upcoming_events
     from qd.news.rss import fetch_news
     from qd.news.sentiment import score_all
+    from qd.news.intelligence import build_events
+    import time
 
     spec = resolve(a.symbol or get_config().primary_symbol)
-    items = fetch_news(spec)
-    agg, scored = score_all(items, spec.canonical)
+    def render_once():
+        items = fetch_news(spec, limit=max(30, a.limit))
+        agg, scored = score_all(items, spec.canonical)
+        _, events = build_events(scored, persist=True)
 
+        console.print(Panel(
+            f"Sac thai [bold]{agg:+.2f}[/] · {len(scored)} bai · {len(events)} su kien da gom "
+            f"({'nghieng TANG' if agg > 0.1 else 'nghieng GIAM' if agg < -0.1 else 'trung tinh'})",
+            title=f"[bold]NEWS INTELLIGENCE · {spec.display}[/]", border_style="grey50"))
+
+        t = Table(box=None, padding=(0, 1), show_header=True, header_style="grey62")
+        for h in ("Huong", "Diem", "Tin cay", "Kenh", "Nguon", "Su kien"):
+            t.add_column(h)
+        for e in events[:a.limit]:
+            direction = e.impact.direction.value
+            style = "green" if direction == "positive" else "red" if direction == "negative" else "yellow"
+            t.add_row(f"[{style}]{direction}[/]", f"{e.impact.score:+.0f}",
+                      f"{e.impact.confidence:.0%}", e.impact.channel,
+                      str(len(e.sources)), e.title[:72])
+        console.print(t)
+
+        evs = upcoming_events(spec)
+        if evs:
+            t2 = Table(box=None, padding=(0, 2), show_header=True, header_style="grey62")
+            for h in ("Thoi diem (UTC)", "Tac dong", "Nguon", "Su kien", "Con"):
+                t2.add_column(h)
+            for e in evs[:6]:
+                t2.add_row(f"{e.when:%d/%m %H:%M}", e.impact, e.source, e.name,
+                           f"{e.minutes_away / 60:.1f}h")
+            console.print(Panel(t2, title="[bold]LICH SU KIEN[/]", border_style="grey50"))
+    if getattr(a, "ncmd", None) == "watch":
+        try:
+            while True:
+                console.clear()
+                render_once()
+                console.print(f"[grey62]Tu lam moi sau {a.interval}s · Ctrl+C de dung[/]")
+                time.sleep(a.interval)
+        except KeyboardInterrupt:
+            return 0
+    render_once()
+    return 0
+
+
+# ------------------------------------------------------------------ studio / realtime / arena / paper
+
+
+def cmd_serve(a) -> int:
+    from qd.studio.api import run_server
+    run_server(host=a.host, port=a.port, lan=a.lan)
+    return 0
+
+
+def cmd_setup(a) -> int:
+    if a.scmd != "mt5":
+        return 2
+    from pathlib import Path
+    import socket
+    from qd.core.config import ROOT
+    cfg = get_config()
+    ea = ROOT / "mt5" / "QuantDeskBridge.mq5"
+    t = Table(box=None, padding=(0, 2))
+    t.add_column(style="grey62", justify="right"); t.add_column()
+    t.add_row("1", "Cai MetaTrader 5 qua Wine va dang nhap tai khoan demo.")
+    t.add_row("2", f"Mo MetaEditor, copy/compile EA: {ea}")
+    t.add_row("3", f"Gan EA vao chart XAUUSD; host {cfg.mt5.host}, port {cfg.mt5.port}.")
+    t.add_row("4", "Chay `./quantdesk serve`, sau do bat EA/Algo Trading.")
+    listening = False
+    try:
+        with socket.create_connection((cfg.mt5.host, cfg.mt5.port), timeout=.3):
+            listening = True
+    except OSError:
+        pass
+    t.add_row("Bridge", "[green]DANG LANG NGHE[/]" if listening else
+              "[yellow]CHUA CHAY[/] — khoi dong `./quantdesk serve`")
+    console.print(Panel(t, title="[bold]SETUP MT5 DEMO[/]", border_style="grey50"))
+    return 0
+
+
+def cmd_replay(a) -> int:
+    import asyncio, json
+    from pathlib import Path
+    from qd.realtime.engine import RealtimeEngine
+    from qd.studio.models import TickV1
+    async def run():
+        engine = RealtimeEngine(persist_ticks=False)
+        count = 0
+        for line in Path(a.file).read_text(encoding="utf-8").splitlines():
+            if not line.strip(): continue
+            await engine.process(TickV1.from_mapping(json.loads(line)))
+            count += 1
+            if a.delay: await asyncio.sleep(a.delay)
+        return count, engine
+    count, engine = asyncio.run(run())
+    console.print(f"[green]✔[/] Replay {count} tick · latency {engine.latency_stats()}")
+    console.print(engine.snapshot().to_dict())
+    return 0
+
+
+def cmd_arena(a) -> int:
+    from qd.arena import get_arena
+    from qd.data.providers import ohlcv
+    from qd.data.symbols import resolve
+    with console.status("[grey62]Sau vai AI dang nghien cuu va backtest..."):
+        df = ohlcv(resolve("XAUUSD"), a.timeframe)
+        spec, report = get_arena().run(df)
+    style = "green" if report.passed else "red"
     console.print(Panel(
-        f"Sac thai tong hop [bold]{agg:+.2f}[/] tren {len(scored)} tin trong 72h "
-        f"({'nghieng TANG' if agg > 0.1 else 'nghieng GIAM' if agg < -0.1 else 'trung tinh'})",
-        title=f"[bold]TIN TUC · {spec.display}[/]", border_style="grey50"))
+        f"[bold]{spec.name}[/] · {spec.status}\n"
+        f"{report.trades} lenh · expectancy {report.expectancy_r:+.3f}R · "
+        f"PF {report.profit_factor:.2f} · DD {report.max_drawdown_r:.2f}R\n"
+        + "\n".join(f"· {x}" for x in report.reasons),
+        title=f"[{style}]STRATEGY ARENA[/]", border_style=style))
+    return 0
 
-    t = Table(box=None, padding=(0, 1), show_header=True, header_style="grey62")
-    t.add_column("Tac dong", width=8)
-    t.add_column("Sac thai", width=8, justify="right")
-    t.add_column("Tuoi", width=6, justify="right")
-    t.add_column("Tieu de")
-    for i in scored[: a.limit]:
-        style = "green" if i.sentiment > 0.15 else ("red" if i.sentiment < -0.15 else "grey62")
-        t.add_row(i.impact, f"[{style}]{i.sentiment:+.2f}[/]",
-                  f"{i.age_hours:.0f}h", i.title[:86])
-    console.print(t)
 
-    evs = upcoming_events(spec)
-    if evs:
-        t2 = Table(box=None, padding=(0, 2), show_header=True, header_style="grey62")
-        for h in ("Thoi diem (UTC)", "Tac dong", "Su kien", "Con"):
-            t2.add_column(h)
-        for e in evs[:6]:
-            t2.add_row(f"{e.when:%d/%m %H:%M}", e.impact, e.name,
-                       f"{e.minutes_away / 60:.1f}h")
-        console.print(Panel(t2, title="[bold]LICH SU KIEN[/]", border_style="grey50"))
+def cmd_paper(a) -> int:
+    from qd.paper import get_paper_engine
+    from qd.studio.store import list_paper_orders
+    summary = get_paper_engine().summary()
+    persisted = list_paper_orders()
+    console.print(Panel(
+        f"Pending {summary['pending']} · Open {summary['open']} · "
+        f"Closed {summary['closed']} · Total {summary['total_r']:+.2f}R\n"
+        f"{len(persisted)} lenh da luu trong audit database",
+        title="[bold]PAPER PORTFOLIO[/]", border_style="grey50"))
     return 0
 
 
@@ -425,10 +524,37 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("-s", "--symbol")
     d.set_defaults(fn=cmd_desk)
 
-    n = sub.add_parser("news", help="Tin tuc + sac thai + lich su kien")
+    n = sub.add_parser("news", help="News Intelligence + lich su kien")
     n.add_argument("-s", "--symbol")
     n.add_argument("-l", "--limit", type=int, default=12)
+    ns = n.add_subparsers(dest="ncmd")
+    nw = ns.add_parser("watch", help="Theo doi va tu lam moi tin")
+    nw.add_argument("--interval", type=int, default=120)
     n.set_defaults(fn=cmd_news)
+
+    serve = sub.add_parser("serve", help="Chay AI Studio web + MT5 bridge")
+    serve.add_argument("--host"); serve.add_argument("--port", type=int)
+    serve.add_argument("--lan", action="store_true", help="Mo trong LAN va bat pairing code")
+    serve.set_defaults(fn=cmd_serve)
+
+    setup = sub.add_parser("setup", help="Huong dan ket noi")
+    setups = setup.add_subparsers(dest="scmd", required=True)
+    setups.add_parser("mt5", help="Kiem tra va huong dan MT5 demo")
+    setup.set_defaults(fn=cmd_setup)
+
+    replay = sub.add_parser("replay", help="Phat lai tick NDJSON mot cach tat dinh")
+    replay.add_argument("file"); replay.add_argument("--delay", type=float, default=0)
+    replay.set_defaults(fn=cmd_replay)
+
+    arena = sub.add_parser("arena", help="Strategy Arena nhieu vai AI")
+    arenas = arena.add_subparsers(dest="acmd", required=True)
+    arun = arenas.add_parser("run"); arun.add_argument("--timeframe", default="1h")
+    arena.set_defaults(fn=cmd_arena)
+
+    paper = sub.add_parser("paper", help="Paper trading chi mo phong")
+    papers = paper.add_subparsers(dest="pcmd", required=True)
+    papers.add_parser("status")
+    paper.set_defaults(fn=cmd_paper)
 
     j = sub.add_parser("journal", aliases=["j"], help="Nhat ky giao dich")
     js = j.add_subparsers(dest="jcmd", required=True)

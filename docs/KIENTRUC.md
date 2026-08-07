@@ -48,7 +48,19 @@ dùng tới. Thiếu feed → phương pháp tự rời khỏi bảng điểm.
 | `funding` / `open_interest` / `long_short_ratio` | Phái sinh | Binance | ❌ chỉ crypto |
 | `fundamentals` | P/E, EPS, ROE | Yahoo / DNSE | ❌ chỉ cổ phiếu |
 
-## Bản đồ giao diện — 12 trang
+## Studio đã triển khai
+
+Backend FastAPI chạy chung tick bridge, News Intelligence, noise engine, paper
+engine và WebSocket. Frontend React/Vite hiện triển khai 7 khu vực cốt lõi:
+Command Center, News Intelligence, Noise Radar, Strategy Arena, Paper Portfolio,
+Journal và Latency Monitor. Các trang chuyên sâu bên dưới tiếp tục là bản đồ mở
+rộng, không phải mô tả trạng thái hoàn thành.
+
+Đường nóng không gọi mạng, SQLite hoặc LLM: EA MT5 gửi NDJSON vào ring buffer,
+bar aggregator/noise engine cập nhật trong RAM, rồi phát snapshot mới nhất.
+Parquet, News RSS, Ollama, backtest và audit chạy ngoài đường nóng.
+
+## Bản đồ mở rộng — 12 trang
 
 ### 0. Command Center *(trang chủ)*
 Cái nhìn 5 giây trước khi đặt lệnh.

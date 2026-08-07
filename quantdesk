@@ -3,11 +3,19 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="$ROOT/.venv"
+REQ_STAMP="$VENV/.requirements.sha256"
 
 if [ ! -x "$VENV/bin/python" ]; then
   echo "Lan dau chay: dang tao moi truong..."
   python3 -m venv --system-site-packages "$VENV"
+fi
+
+REQ_HASH="$(sha256sum "$ROOT/requirements.txt" | awk '{print $1}')"
+OLD_HASH="$(cat "$REQ_STAMP" 2>/dev/null || true)"
+if [ "$REQ_HASH" != "$OLD_HASH" ]; then
+  echo "Dang cap nhat thu vien QuantDesk..."
   "$VENV/bin/pip" install -q -r "$ROOT/requirements.txt"
+  printf '%s' "$REQ_HASH" > "$REQ_STAMP"
 fi
 
 cd "$ROOT"

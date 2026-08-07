@@ -51,12 +51,35 @@ def event_risk(ctx: Context):
     thường bị vô hiệu vì trượt giá. Đây là quyền PHỦ QUYẾT của Risk.
     """
     evs = ctx.feeds.get(Feed.CALENDAR) or []
+    recent = [e for e in evs if e.is_past and
+              abs(e.minutes_away) <= ctx.cfg.news.blackout_after_minutes]
+    if recent:
+        last = recent[-1]
+        remaining = ctx.cfg.news.blackout_after_minutes + last.minutes_away
+        return ok(event_risk.spec, -1.0,
+                  f"PHU QUYET: dang trong cua so sau {last.name}.",
+                  [Evidence("Blackout sau tin",
+                            f"{last.name} vua cong bo {abs(last.minutes_away):.0f} phut truoc; "
+                            f"con cho {max(0, remaining):.0f} phut.", -1)],
+                  confidence=1.0, veto=True,
+                  veto_reason=f"Can cho {max(0, remaining):.0f} phut sau tin de spread/bien dong on dinh.")
+
+    # Unscheduled high-impact headlines: a conservative deterministic pause.
+    breaking = [i for i in (ctx.feeds.get(Feed.NEWS) or [])
+                if getattr(i, "impact", "") == "cao" and getattr(i, "age_hours", 999) <= .25]
+    if breaking:
+        item = breaking[0]
+        return ok(event_risk.spec, -1.0, "PHU QUYET: tin dot xuat tac dong cao.",
+                  [Evidence("Tin moi", f"{item.source}: {item.title[:100]}", -1)],
+                  confidence=.9, veto=True,
+                  veto_reason=f"Tin tac dong cao moi {item.age_hours * 60:.0f} phut; tam dung vao lenh.")
+
     upcoming = [e for e in evs if not e.is_past]
     if not upcoming:
         return ok(event_risk.spec, 0.1, "Khong co su kien lon trong tam ngan.",
                   [Evidence("Lich", "Trong sach.")], confidence=0.6)
 
-    blackout = ctx.cfg.risk.news_blackout_minutes
+    blackout = ctx.cfg.news.blackout_before_minutes
     nxt = upcoming[0]
     ev = [Evidence("Su kien gan nhat",
                    f"{nxt.name} sau {nxt.minutes_away / 60:.1f} gio "

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import feedparser
@@ -26,6 +26,7 @@ class NewsItem:
     relevance: float = 0.0     # 0..1, khớp bao nhiêu từ khoá
     sentiment: float = 0.0     # -1..+1, điền ở bước sau
     impact: str = "thap"       # cao | vua | thap
+    ingested_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     @property
     def age_hours(self) -> float:

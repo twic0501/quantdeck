@@ -36,6 +36,41 @@ llm:
   timeout: 180
   think: false
 
+mt5:
+  enabled: true
+  host: 127.0.0.1
+  port: 15555
+  symbol: XAUUSD
+  stale_seconds: 10
+
+studio:
+  host: 127.0.0.1
+  port: 8765
+  lan: false
+  tick_retention_days: 90
+  ring_size: 100000
+
+arena:
+  enabled: true
+  max_experiments_per_day: 12
+  min_profit_factor: 1.2
+  max_drawdown_r: 10.0
+  min_expectancy_r: 0.0
+  paper_min_days: 30
+  paper_min_trades: 50
+
+paper:
+  enabled: true
+  starting_balance: 10000
+  emergency_news_pause_minutes: 15
+
+news:
+  poll_seconds: 120
+  max_age_hours: 72
+  blackout_before_minutes: 30
+  blackout_after_minutes: 15
+  use_embeddings: true
+
 cache_ttl_seconds: 300
 http_timeout: 20
 

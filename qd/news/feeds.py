@@ -40,6 +40,10 @@ QUERIES: dict[str, tuple[str, ...]] = {
 STATIC: list[tuple[str, str, float, tuple[Market, ...]]] = [
     ("Fed - thong cao tien te", "https://www.federalreserve.gov/feeds/press_monetary.xml",
      1.0, (Market.COMMODITY, Market.FOREX, Market.US_STOCK, Market.INDEX)),
+    ("Fed - bai phat bieu", "https://www.federalreserve.gov/feeds/speeches.xml",
+     1.0, (Market.COMMODITY, Market.FOREX, Market.US_STOCK, Market.INDEX)),
+    ("BEA - du lieu kinh te", "https://apps.bea.gov/rss/rss.xml",
+     1.0, (Market.COMMODITY, Market.FOREX, Market.US_STOCK, Market.INDEX)),
     ("CNBC Finance", "https://www.cnbc.com/id/100003114/device/rss/rss.html",
      0.8, (Market.COMMODITY, Market.FOREX, Market.US_STOCK, Market.INDEX)),
     ("MarketWatch", "https://www.marketwatch.com/rss/topstories",
